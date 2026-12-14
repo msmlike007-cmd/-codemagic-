@@ -11,5 +11,15 @@ dependencies:
     sdk: flutter
   shared_preferences: ^2.2.2
 
+dev_dependencies:
+  flutter_launcher_icons: ^0.13.1
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/icon.png"
+  adaptive_icon_background: "#FAF6EC"
+  adaptive_icon_foreground: "assets/icon/icon.png"
+
 flutter:
   uses-material-design: true
