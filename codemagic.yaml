@@ -9,7 +9,7 @@ workflows:
         script: flutter create --platforms=android --project-name tasbih .
       - name: Add vibrate permission
         script: |
-          sed -i 's#<application#<uses-permission android:name="android.permission.VIBRATE"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+          sed -i '/<manifest/a\    <uses-permission android:name="android.permission.VIBRATE"/>' android/app/src/main/AndroidManifest.xml
       - name: Get packages
         script: flutter pub get
       - name: Generate app icon
