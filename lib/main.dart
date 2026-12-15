@@ -18,7 +18,48 @@ String bn(int n) {
   return n.toString().split('').map((c) => d[int.parse(c)]).join();
 }
 
-void main() => runApp(const TasbihApp());
+final ValueNotifier<bool> vibrateOn = ValueNotifier<bool>(true);
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    final p = await SharedPreferences.getInstance();
+    vibrateOn.value = p.getBool('vibrate_on') ?? true;
+  } catch (_) {}
+  runApp(const TasbihApp());
+}
+
+class VibrateToggle extends StatelessWidget {
+  const VibrateToggle({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: vibrateOn,
+      builder: (context, on, _) => IconButton(
+        tooltip: on ? 'কম্পন চালু' : 'কম্পন বন্ধ',
+        icon: Icon(on ? Icons.vibration : Icons.mobile_off,
+            color: on ? kGreen : kInk.withAlpha(120)),
+        onPressed: () async {
+          final next = !vibrateOn.value;
+          vibrateOn.value = next;
+          try {
+            final p = await SharedPreferences.getInstance();
+            await p.setBool('vibrate_on', next);
+          } catch (_) {}
+          if (next) buzz(60);
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(
+              content: Text(next ? 'কম্পন চালু হয়েছে' : 'কম্পন বন্ধ হয়েছে'),
+              duration: const Duration(seconds: 1),
+            ));
+        },
+      ),
+    );
+  }
+}
 
 class TasbihApp extends StatelessWidget {
   const TasbihApp({super.key});
@@ -109,32 +150,42 @@ class HomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('তসবিহ')),
+      appBar: AppBar(title: const Text('তসবিহ'), actions: const [VibrateToggle()]),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              MenuCard(
-                title: 'নামাজের পরের জিকির',
-                subtitle: 'ফজর, জোহর, আসর, মাগরিব, এশা',
-                icon: Icons.mosque_outlined,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const PrayerListPage()),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                MenuCard(
+                  title: 'নামাজের পরের জিকির',
+                  subtitle: 'ফজর, জোহর, আসর, মাগরিব, এশা',
+                  icon: Icons.mosque_outlined,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const PrayerListPage()),
+                  ),
                 ),
-              ),
-              MenuCard(
-                title: 'যেকোনো সময়ের জিকির',
-                subtitle: 'সাধারণ জিকির ও রুকিয়ার দোয়া',
-                icon: Icons.favorite_border,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const AnyTimePage()),
+                MenuCard(
+                  title: 'নামাজের পরের দোয়া',
+                  subtitle: 'প্রতি ওয়াক্তের আলাদা দোয়া',
+                  icon: Icons.menu_book_outlined,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const PrayerListPage(dua: true)),
+                  ),
                 ),
-              ),
-            ],
+                MenuCard(
+                  title: 'যেকোনো সময়ের জিকির',
+                  subtitle: 'জিকির, কুরআন-সুন্নাহর দোয়া ও রুকিয়া',
+                  icon: Icons.favorite_border,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const AnyTimePage()),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -142,42 +193,63 @@ class HomePage extends StatelessWidget {
   }
 }
 
+// [key, তালিকার নাম, জিকির পাতার নাম, দোয়া পাতার নাম, দোয়ার বিবরণ]
+const List<List<String>> kPrayers = [
+  ['fajr', 'ফজরের পর', 'ফজরের পরের জিকির', 'ফজরের দোয়া', 'সালামের পরের দোয়া ও সকালের জিকির'],
+  ['dhuhr', 'জোহরের পর', 'জোহরের পরের জিকির', 'জোহরের দোয়া', 'নামাজের পরের সহীহ দোয়া'],
+  ['asr', 'আসরের পর', 'আসরের পরের জিকির', 'আসরের দোয়া', 'নামাজের পরের দোয়া ও সন্ধ্যার জিকির'],
+  ['maghrib', 'মাগরিবের পর', 'মাগরিবের পরের জিকির', 'মাগরিবের দোয়া', 'নামাজের পরের দোয়া ও সন্ধ্যার জিকির'],
+  ['isha', 'এশার পর', 'এশার পরের জিকির', 'এশার দোয়া', 'দোয়া, বিতর ও ঘুমের আগের জিকির'],
+];
+
+Widget zikrPageFor(List<String> it) => CounterPage(
+      title: it[2],
+      keyName: 'sl_${it[0]}',
+      steps: afterSalahSteps(it[0], v34: true),
+      altSteps: afterSalahSteps(it[0], v34: false),
+      labelA: '৩৩-৩৩-৩৪',
+      labelB: 'তাহলীলসহ',
+      doneAction: (ctx) => FilledButton.icon(
+        onPressed: () => Navigator.pushReplacement(
+          ctx,
+          MaterialPageRoute(builder: (_) => duaPageFor(it)),
+        ),
+        icon: const Icon(Icons.menu_book_outlined),
+        label: Text('${it[3]} পড়ুন'),
+      ),
+    );
+
+Widget duaPageFor(List<String> it) => CounterPage(
+      title: it[3],
+      keyName: 'du_${it[0]}',
+      steps: afterSalahDuas(it[0]),
+      intro: afterSalahDuaNote(it[0]),
+    );
 
 class PrayerListPage extends StatelessWidget {
-  const PrayerListPage({super.key});
-
-  static const items = [
-    ['fajr', 'ফজরের পর'],
-    ['dhuhr', 'জোহরের পর'],
-    ['asr', 'আসরের পর'],
-    ['maghrib', 'মাগরিবের পর'],
-    ['isha', 'এশার পর'],
-  ];
+  final bool dua;
+  const PrayerListPage({super.key, this.dua = false});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('নামাজের পরের জিকির')),
+      appBar: AppBar(
+        title: Text(dua ? 'নামাজের পরের দোয়া' : 'নামাজের পরের জিকির'),
+        actions: const [VibrateToggle()],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            for (final it in items)
+            for (final it in kPrayers)
               MenuCard(
                 title: it[1],
-                subtitle: 'ধাপে ধাপে জিকির',
-                icon: Icons.access_time,
+                subtitle: dua ? it[4] : 'ধাপে ধাপে জিকির',
+                icon: dua ? Icons.menu_book_outlined : Icons.access_time,
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => CounterPage(
-                      title: '${it[1]}র জিকির',
-                      keyName: 'after_${it[0]}',
-                      steps: afterSalahSteps(it[0], v34: false),
-                      altSteps: afterSalahSteps(it[0], v34: true),
-                      labelA: 'তাহলীলসহ',
-                      labelB: '৩৩-৩৩-৩৪',
-                    ),
+                    builder: (_) => dua ? duaPageFor(it) : zikrPageFor(it),
                   ),
                 ),
               ),
@@ -194,44 +266,60 @@ class AnyTimePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('যেকোনো সময়ের জিকির')),
+      appBar: AppBar(title: const Text('যেকোনো সময়ের জিকির'), actions: const [VibrateToggle()]),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              MenuCard(
-                title: 'সাধারণ জিকির',
-                subtitle: 'সহীহ হাদিসের জিকিরসমূহ',
-                icon: Icons.auto_awesome,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const CounterPage(
-                      title: 'সাধারণ জিকির',
-                      keyName: 'general',
-                      steps: generalList,
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                MenuCard(
+                  title: 'সাধারণ জিকির',
+                  subtitle: 'সহীহ হাদিসের জিকিরসমূহ',
+                  icon: Icons.auto_awesome,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const CounterPage(
+                        title: 'সাধারণ জিকির',
+                        keyName: 'general',
+                        steps: generalList,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              MenuCard(
-                title: 'রুকিয়ার দোয়া',
-                subtitle: 'কুরআন ও সহীহ হাদিসের রুকিয়া',
-                icon: Icons.shield_outlined,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const CounterPage(
-                      title: 'রুকিয়ার দোয়া',
-                      keyName: 'ruqyah',
-                      steps: ruqyahList,
+                MenuCard(
+                  title: 'কুরআন ও সুন্নাহর দোয়া',
+                  subtitle: 'ইসতিখারা, বিপদের দোয়া ও কুরআনের দোয়া',
+                  icon: Icons.menu_book_outlined,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const CounterPage(
+                        title: 'কুরআন ও সুন্নাহর দোয়া',
+                        keyName: 'dua_col',
+                        steps: duaCollection,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+                MenuCard(
+                  title: 'রুকিয়ার দোয়া',
+                  subtitle: 'কুরআন ও সহীহ হাদিসের রুকিয়া',
+                  icon: Icons.shield_outlined,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const CounterPage(
+                        title: 'রুকিয়ার দোয়া',
+                        keyName: 'ruqyah',
+                        steps: ruqyahList,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -246,6 +334,8 @@ class CounterPage extends StatefulWidget {
   final List<Zikr>? altSteps;
   final String labelA;
   final String labelB;
+  final String intro;
+  final Widget Function(BuildContext)? doneAction;
 
   const CounterPage({
     super.key,
@@ -255,6 +345,8 @@ class CounterPage extends StatefulWidget {
     this.altSteps,
     this.labelA = '',
     this.labelB = '',
+    this.intro = '',
+    this.doneAction,
   });
 
   @override
@@ -262,6 +354,7 @@ class CounterPage extends StatefulWidget {
 }
 
 Future<void> buzz(int ms) async {
+  if (!vibrateOn.value) return;
   try {
     final has = await Vibration.hasVibrator();
     if (has == true) {
@@ -384,7 +477,7 @@ class _CounterPageState extends State<CounterPage> {
     final size = (MediaQuery.of(context).size.width * 0.6).clamp(170.0, 260.0).toDouble();
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(title: Text(widget.title), actions: const [VibrateToggle()]),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -405,15 +498,32 @@ class _CounterPageState extends State<CounterPage> {
                 done ? 'সম্পূর্ণ হয়েছে' : 'ধাপ ${bn(idx + 1)}/${bn(steps.length)}',
                 style: TextStyle(color: kInk.withAlpha(150), fontSize: 15),
               ),
+              if (widget.intro.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    widget.intro,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12.5, color: Color(0xFF8A6A0A)),
+                  ),
+                ),
               Expanded(
                 child: Center(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: done
-                        ? const Text(
-                            'আলহামদুলিল্লাহ, সব জিকির সম্পূর্ণ হয়েছে।',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 20, color: kInk),
+                        ? Column(
+                            children: [
+                              const Text(
+                                'আলহামদুলিল্লাহ, সবগুলো সম্পূর্ণ হয়েছে।',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 20, color: kInk),
+                              ),
+                              if (widget.doneAction != null) ...[
+                                const SizedBox(height: 20),
+                                widget.doneAction!(context),
+                              ],
+                            ],
                           )
                         : Column(
                             children: [
