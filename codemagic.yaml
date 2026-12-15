@@ -9,15 +9,12 @@ workflows:
         script: flutter create --platforms=android --project-name tasbih .
       - name: Add vibrate permission
         script: |
-          sed -i '/<manifest/a\    <uses-permission android:name="android.permission.VIBRATE"/>' android/app/src/main/AndroidManifest.xml
+          perl -0pi -e 's|<application|<uses-permission android:name="android.permission.VIBRATE"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          grep -n "VIBRATE" android/app/src/main/AndroidManifest.xml
       - name: Get packages
         script: flutter pub get
       - name: Generate app icon
         script: dart run flutter_launcher_icons
-      - name: Enable code shrinking
-        script: |
-          echo "android.enableR8.fullMode=true" >> android/gradle.properties
-          sed -i 's/minifyEnabled false//' android/app/build.gradle* || true
       - name: Build small APK (arm64 only)
         script: flutter build apk --release --target-platform android-arm64 --tree-shake-icons --split-debug-info=build/debug-info --obfuscate
     artifacts:
