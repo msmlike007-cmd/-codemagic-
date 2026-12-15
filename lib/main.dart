@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vibration/vibration.dart';
 
 import 'data.dart';
 
@@ -117,20 +118,11 @@ class HomePage extends StatelessWidget {
             children: [
               MenuCard(
                 title: 'নামাজের পরের জিকির',
-                subtitle: 'ধাপে ধাপে, নিজে থেকে বদলে যাবে',
+                subtitle: 'ফজর, জোহর, আসর, মাগরিব, এশা',
                 icon: Icons.mosque_outlined,
                 onTap: () => Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => CounterPage(
-                      title: 'নামাজের পরের জিকির',
-                      keyName: 'after_salah',
-                      steps: afterSalahSteps(v34: false),
-                      altSteps: afterSalahSteps(v34: true),
-                      labelA: 'তাহলীলসহ',
-                      labelB: '৩৩-৩৩-৩৪',
-                    ),
-                  ),
+                  MaterialPageRoute(builder: (_) => const PrayerListPage()),
                 ),
               ),
               MenuCard(
@@ -144,6 +136,52 @@ class HomePage extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+
+class PrayerListPage extends StatelessWidget {
+  const PrayerListPage({super.key});
+
+  static const items = [
+    ['fajr', 'ফজরের পর'],
+    ['dhuhr', 'জোহরের পর'],
+    ['asr', 'আসরের পর'],
+    ['maghrib', 'মাগরিবের পর'],
+    ['isha', 'এশার পর'],
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('নামাজের পরের জিকির')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            for (final it in items)
+              MenuCard(
+                title: it[1],
+                subtitle: 'ধাপে ধাপে জিকির',
+                icon: Icons.access_time,
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => CounterPage(
+                      title: '${it[1]}র জিকির',
+                      keyName: 'after_${it[0]}',
+                      steps: afterSalahSteps(it[0], v34: false),
+                      altSteps: afterSalahSteps(it[0], v34: true),
+                      labelA: 'তাহলীলসহ',
+                      labelB: '৩৩-৩৩-৩৪',
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -223,6 +261,19 @@ class CounterPage extends StatefulWidget {
   State<CounterPage> createState() => _CounterPageState();
 }
 
+Future<void> buzz(int ms) async {
+  try {
+    final has = await Vibration.hasVibrator();
+    if (has == true) {
+      Vibration.vibrate(duration: ms);
+    } else {
+      HapticFeedback.heavyImpact();
+    }
+  } catch (_) {
+    HapticFeedback.heavyImpact();
+  }
+}
+
 class _CounterPageState extends State<CounterPage> {
   int variant = 0;
   int idx = 0;
@@ -285,11 +336,7 @@ class _CounterPageState extends State<CounterPage> {
     final z = steps[idx];
     final finished = count + 1 >= z.count;
 
-    if (finished) {
-      HapticFeedback.vibrate();
-    } else {
-      HapticFeedback.lightImpact();
-    }
+    buzz(finished ? 300 : 40);
 
     timer?.cancel();
     setState(() {
